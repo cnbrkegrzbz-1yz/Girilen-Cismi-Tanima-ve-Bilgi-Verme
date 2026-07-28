@@ -1,4 +1,20 @@
-import gradio as gr
+"""
+Endüstriyel Görsel Denetim API — FastAPI Sunucu
+================================================
+Bir komponent görseli + teknik soru alır, VLM (görsel tanımlama) + LLM
+(mühendislik yorumu) hattından geçirip temellendirilmiş bir yanıt döner.
+
+Endpoint: POST /analiz
+- gorsel: Komponent görseli (multipart file)
+- soru: Teknik komut (form alanı)
+
+Response: {"cevap": "...", "teknik_detay": "..."}
+"""
+
+import shutil
+import tempfile
+from pathlib import Path
+
 from ollama import Client
 from PIL import Image
 from dotenv import load_dotenv
@@ -7,7 +23,10 @@ import re
 import logging
 import time
 import os
-import tempfile
+
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+from fastapi.staticfiles import StaticFiles
+import uvicorn
 
 load_dotenv()
 
@@ -31,8 +50,8 @@ SUNUCU_URL = os.environ.get("SUNUCU_URL", "http://localhost:11434")
 VLM_MODEL = 'qwen2.5vl:7b'
 LLM_MODEL = 'llama3.1:latest'
 
-MAKS_RETRY = 2 
-ISTEK_TIMEOUT = 120 
+MAKS_RETRY = 2
+ISTEK_TIMEOUT = 120
 
 
 
@@ -330,20 +349,20 @@ def process_electronics_component(image_path, question):
             if json_hatasi:
                 son_hata = json_hatasi
                 logger.warning("   JSON ayrıştırma başarısız (deneme %d/%d)", deneme, MAKS_RETRY)
-                continue  
+                continue
 
             cevap_ham = yanit_json.get("cevap")
             if cevap_ham is None:
                 son_hata = "[HATA] JSON'da 'cevap' alanı bulunamadı."
                 logger.warning("   'cevap' alanı eksik (deneme %d/%d)", deneme, MAKS_RETRY)
-                continue  
+                continue
 
             dogrulanmis_cevap, gecerli_mi = cikti_dogrula(cevap_ham)
 
             if not gecerli_mi:
                 son_hata = dogrulanmis_cevap
                 logger.warning("   Çıktı doğrulama başarısız (deneme %d/%d)", deneme, MAKS_RETRY)
-                continue  
+                continue
 
             toplam_sure = time.time() - baslangic_zamani
             logger.info("[TAMAM] Analiz tamamlandi — Toplam sure: %0.1fs", toplam_sure)
@@ -406,394 +425,50 @@ def _teknik_detay_olustur(ham_veri, json_sonuc, vlm_sure, llm_sure, toplam_sure,
     return "\n".join(satirlar)
 
 
-OZEL_CSS = """
-    :root {
-        --bg-0: #0a0d14;
-        --bg-1: #0f1420;
-        --surface: #131a27;
-        --surface-2: #171f2e;
-        --border: rgba(148, 163, 184, 0.14);
-        --border-strong: rgba(148, 163, 184, 0.28);
-        --text-hi: #e7ecf3;
-        --text-mid: #9aa7bb;
-        --text-lo: #66738a;
-        --accent: #3b82f6;
-        --accent-2: #60a5fa;
-        --accent-glow: rgba(59, 130, 246, 0.35);
-        --success: #34d399;
-        --danger: #f87171;
-        --radius-lg: 16px;
-        --radius-md: 12px;
-        --radius-sm: 8px;
-    }
+# =====================================================================
+# FastAPI Katmanı
+# =====================================================================
 
-    html, body {
-        background: var(--bg-0) !important;
-        margin: 0 !important;
-    }
+app = FastAPI(title="Endüstriyel Görsel Denetim API", version="2.0.0")
 
-    /* KÖKTEN ÖNLEM: Gradio'nun derleme-özel (hash'li Svelte) class
-       isimlerini tek tek tahmin etmek kırılgan. Bunun yerine .gradio-container
-       icindeki HER elemanin arkaplanini once seffaf yapiyoruz; asagidaki daha
-       spesifik kurallar (kart, buton, rozet vb.) ayni özgüllükte ama SONRA
-       geldiği için üzerine biner ve kendi rengini basar. Böylece hangi
-       bileşenin iç sarmalayıcısı olursa olsun beyaz zemin sızamaz. */
-    .gradio-container, .gradio-container * {
-        background-color: transparent !important;
-    }
 
-    .gradio-container {
-        background: radial-gradient(1200px 600px at 15% -10%, #101a2e 0%, var(--bg-0) 55%) !important;
-        min-height: 100vh !important;
-        max-width: 100% !important;
-        font-family: "Inter", "Roboto", sans-serif !important;
-        padding: 32px 16px !important;
-    }
-    .icerik-kapsayici {
-        max-width: 1080px !important;
-        margin: 0 auto !important;
-    }
+@app.post("/analiz")
+def analiz(gorsel: UploadFile = File(...), soru: str = Form(...)):
+    uzanti = Path(gorsel.filename or "").suffix or ".tmp"
+    with tempfile.NamedTemporaryFile(delete=False, suffix=uzanti) as gecici:
+        shutil.copyfileobj(gorsel.file, gecici)
+        gecici_yol = gecici.name
 
-    /* ---------- Header ---------- */
-    .baslik-kutusu {
-        position: relative;
-        background: linear-gradient(135deg, #0d1526 0%, #101c33 55%, #0a1220 100%);
-        padding: 30px 34px;
-        border-radius: var(--radius-lg);
-        margin-bottom: 22px;
-        border: 1px solid var(--border);
-        border-left: 3px solid var(--accent);
-        box-shadow: 0 8px 30px rgba(0,0,0,0.35);
-        overflow: hidden;
-    }
-    .baslik-kutusu::after {
-        content: "";
-        position: absolute;
-        top: -60%; right: -10%;
-        width: 320px; height: 320px;
-        background: radial-gradient(circle, var(--accent-glow) 0%, transparent 70%);
-        pointer-events: none;
-    }
-    .baslik-ust {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-    }
-    .baslik-kutusu h1 {
-        color: var(--text-hi) !important;
-        font-size: 1.5em !important;
-        font-weight: 650 !important;
-        margin: 0 0 6px 0 !important;
-        letter-spacing: 0.01em;
-    }
-    .baslik-kutusu p {
-        color: var(--text-mid) !important;
-        margin: 0 !important;
-        font-size: 0.88em;
-        letter-spacing: 0.01em;
-    }
-    .surum-rozeti {
-        flex-shrink: 0;
-        font-size: 0.72em;
-        font-weight: 600;
-        letter-spacing: 0.04em;
-        color: var(--accent-2);
-        background: rgba(59, 130, 246, 0.12);
-        border: 1px solid rgba(59, 130, 246, 0.3);
-        border-radius: 999px;
-        padding: 5px 12px;
-        white-space: nowrap;
-    }
+    try:
+        cevap, teknik_detay = process_electronics_component(gecici_yol, soru)
+    except Exception as e:
+        logger.error("[HATA] /analiz beklenmeyen istisna: %s", str(e))
+        raise HTTPException(status_code=500, detail=f"[HATA] Beklenmeyen sunucu hatası: {str(e)}")
+    finally:
+        try:
+            os.remove(gecici_yol)
+        except OSError:
+            pass
 
-    /* ---------- Status badge ---------- */
-    .durum-rozeti-satiri { margin-bottom: 4px; }
-    .durum-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 9px;
-        padding: 9px 16px;
-        border-radius: var(--radius-sm);
-        background: var(--surface);
-        border: 1px solid var(--border);
-        font-size: 0.88em;
-        color: var(--text-mid);
-        font-weight: 500;
-    }
-    .durum-nokta {
-        width: 9px; height: 9px;
-        border-radius: 50%;
-        flex-shrink: 0;
-        box-shadow: 0 0 0 3px transparent;
-    }
-    .durum-nokta.ok {
-        background: var(--success);
-        box-shadow: 0 0 10px 1px rgba(52, 211, 153, 0.55);
-    }
-    .durum-nokta.hata {
-        background: var(--danger);
-        box-shadow: 0 0 10px 1px rgba(248, 113, 113, 0.55);
-    }
-    .durum-pill span.metin { color: var(--text-hi); }
+    if cevap.startswith("[GİRDİ HATASI]"):
+        raise HTTPException(status_code=400, detail=cevap)
+    if cevap.startswith("[HATA]"):
+        raise HTTPException(status_code=502, detail=cevap)
 
-    /* ---------- Section headings ---------- */
-    .bolum-basligi {
-        font-size: 0.76em;
-        font-weight: 700;
-        letter-spacing: 0.09em;
-        text-transform: uppercase;
-        color: var(--text-lo);
-        margin: 4px 0 10px 2px !important;
-    }
+    return {"cevap": cevap, "teknik_detay": teknik_detay}
 
-    /* ---------- Cards (Gradio groups) ---------- */
-    .gradio-container .form,
-    .gradio-container .block.gr-group,
-    .gradio-container div[class*="group"] {
-        border-radius: var(--radius-md) !important;
-        background: transparent !important;
-        border-color: var(--border) !important;
-    }
-    .karti {
-        background: var(--surface) !important;
-        border: 1px solid var(--border) !important;
-        border-radius: var(--radius-md) !important;
-        padding: 18px !important;
-    }
 
-    /* ---------- Gradio's own component chrome ----------
-       Gradio compiles Svelte class names with build-specific hash
-       suffixes (ör. "wrap-svelte-xyz123"), bu yüzden tam eşleşme yerine
-       [class*="..."] alt-dize seçicileri kullanıyoruz — build değişse de
-       kırılmaz. Bu, her bileşenin varsayılan beyaz kutu/etiket zeminini
-       karanlık temaya döndürür. */
-    .gradio-container .block,
-    .gradio-container [class*="wrap"],
-    .gradio-container [class*="upload-container"],
-    .gradio-container [class*="image-container"] {
-        background: transparent !important;
-        border-color: var(--border) !important;
-    }
-    .gradio-container [class*="label"] {
-        background: var(--surface-2) !important;
-        color: var(--text-mid) !important;
-        border-color: var(--border) !important;
-    }
-    .gradio-container [class*="icon-button"],
-    .gradio-container [class*="toolbar"] {
-        background: var(--surface-2) !important;
-    }
-    .gradio-container svg { color: var(--text-mid) !important; }
+@app.get("/health")
+def health():
+    basarili, mesaj = sunucu_baglanti_testi()
+    return {"durum": "healthy" if basarili else "unhealthy", "mesaj": mesaj}
 
-    /* ---------- Inputs ---------- */
-    .gradio-container textarea,
-    .gradio-container input[type="text"],
-    .gradio-container input[type="number"] {
-        background: var(--surface-2) !important;
-        border: 1px solid var(--border) !important;
-        border-radius: var(--radius-sm) !important;
-        color: var(--text-hi) !important;
-    }
-    .gradio-container textarea::placeholder,
-    .gradio-container input::placeholder {
-        color: var(--text-lo) !important;
-    }
-    .gradio-container textarea:focus,
-    .gradio-container input[type="text"]:focus {
-        border-color: var(--accent) !important;
-        box-shadow: 0 0 0 3px var(--accent-glow) !important;
-    }
-    .gradio-container label span,
-    .gradio-container label p {
-        color: var(--text-mid) !important;
-        font-weight: 600 !important;
-        font-size: 0.82em !important;
-        letter-spacing: 0.02em;
-    }
 
-    /* ---------- Primary button ---------- */
-    .gradio-container button.primary {
-        background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%) !important;
-        border: none !important;
-        border-radius: var(--radius-sm) !important;
-        font-weight: 650 !important;
-        letter-spacing: 0.02em;
-        box-shadow: 0 4px 18px rgba(37, 99, 235, 0.4);
-        transition: transform 0.12s ease, box-shadow 0.12s ease;
-    }
-    .gradio-container button.primary:hover {
-        transform: translateY(-1px);
-        box-shadow: 0 6px 22px rgba(37, 99, 235, 0.55);
-    }
-    .gradio-container button:not(.primary) {
-        background: var(--surface-2) !important;
-        border: 1px solid var(--border-strong) !important;
-        color: var(--text-mid) !important;
-        border-radius: var(--radius-sm) !important;
-    }
-    .gradio-container button:not(.primary):hover {
-        color: var(--text-hi) !important;
-        border-color: var(--accent) !important;
-    }
+# Statik frontend — /analiz ve /health route'larından SONRA tanımlanmalı,
+# aksi halde bu mount "/" altındaki her isteği (API dahil) kendine çeker.
+FRONTEND_DIZINI = Path(__file__).resolve().parent.parent / "frontend"
+app.mount("/", StaticFiles(directory=str(FRONTEND_DIZINI), html=True), name="frontend")
 
-    /* ---------- Tabs ---------- */
-    .gradio-container .tabitem, .gradio-container .tabs {
-        border: none !important;
-        background: transparent !important;
-    }
-    .gradio-container button[role="tab"] {
-        color: var(--text-lo) !important;
-        font-weight: 600 !important;
-        border-bottom: 2px solid transparent !important;
-    }
-    .gradio-container button[role="tab"].selected {
-        color: var(--accent-2) !important;
-        border-bottom: 2px solid var(--accent) !important;
-    }
-
-    /* ---------- Technical report (code-style) ---------- */
-    .teknik-not {
-        color: var(--text-lo) !important;
-        font-size: 0.85em;
-        margin-bottom: 10px !important;
-    }
-
-    /* ---------- Footer ---------- */
-    .alt-bilgi {
-        margin-top: 26px;
-        padding-top: 16px;
-        border-top: 1px solid var(--border);
-        text-align: center;
-        color: var(--text-lo);
-        font-size: 0.78em;
-        letter-spacing: 0.02em;
-    }
-    .alt-bilgi b { color: var(--text-mid); }
-
-    /* ---------- Gradio'nun kendi alt bilgi/Ayarlar paneli ----------
-       Karanlik mod JS ile zaten zorunlu kilindigi icin bu panel
-       (Light/Dark/System secici) artik gereksiz ve kendi CSS'imizle
-       cakisip bozuk gorunuyor. Tamamen gizliyoruz. */
-    .gradio-container footer {
-        display: none !important;
-    }
-
-    /* ---------- Teknik Detaylar (kod) kutusu — CodeMirror ---------- */
-    .gradio-container .cm-editor,
-    .gradio-container .cm-scroller,
-    .gradio-container .cm-gutters {
-        background: var(--surface-2) !important;
-        color: var(--text-hi) !important;
-        border-color: var(--border) !important;
-    }
-    .gradio-container .cm-content {
-        color: var(--text-hi) !important;
-    }
-    .gradio-container .cm-gutters {
-        color: var(--text-lo) !important;
-    }
-"""
-
-def durum_rozeti_html(basarili, mesaj):
-    sinif = "ok" if basarili else "hata"
-    return (
-        f'<div class="durum-rozeti-satiri"><div class="durum-pill">'
-        f'<span class="durum-nokta {sinif}"></span>'
-        f'<span class="metin">{mesaj}</span>'
-        f'</div></div>'
-    )
-
-def arayuz_olustur():
-    baglanti_durumu, baglanti_mesaji = sunucu_baglanti_testi()
-
-    with gr.Blocks(
-        title="Endüstriyel Görsel Denetim API",
-    ) as arayuz:
-        with gr.Column(elem_classes="icerik-kapsayici"):
-            gr.HTML(f"""
-            <div class="baslik-kutusu">
-                <div class="baslik-ust">
-                    <div>
-                        <h1>Endüstriyel Görsel Denetim Hattı</h1>
-                        <p>VLM + LLM · Deterministik ve temellendirilmiş görsel analiz pipeline'ı</p>
-                    </div>
-                    <span class="surum-rozeti">{VLM_MODEL} · {LLM_MODEL}</span>
-                </div>
-            </div>
-            """)
-
-            with gr.Row():
-                durum_gostergesi = gr.HTML(value=durum_rozeti_html(baglanti_durumu, baglanti_mesaji))
-                baglanti_yenile_btn = gr.Button("↻ Durumu Yenile", scale=0, size="sm")
-
-            with gr.Tabs():
-                with gr.TabItem("Analiz", id="analiz"):
-                    with gr.Row(equal_height=True):
-                        with gr.Column(scale=1):
-                            gr.Markdown("**1 · GÖRSEL VE SORU**", elem_classes="bolum-basligi")
-                            with gr.Group(elem_classes="karti"):
-                                input_image = gr.Image(
-                                    type="filepath",
-                                    label="Komponent Görseli",
-                                    height=340
-                                )
-                                input_question = gr.Textbox(
-                                    label="Teknik Komut",
-                                    placeholder="Örn: bu parça nedir, ne işe yarar, üzerindeki yazı ne anlama geliyor...",
-                                    lines=2
-                                )
-                                submit_btn = gr.Button(
-                                    "🔍  Analizi Başlat",
-                                    variant="primary",
-                                    size="lg"
-                                )
-
-                        with gr.Column(scale=1):
-                            gr.Markdown("**2 · ANALİZ SONUCU**", elem_classes="bolum-basligi")
-                            with gr.Group(elem_classes="karti"):
-                                output_answer = gr.Textbox(
-                                    label="Uzman Mühendis Analizi",
-                                    lines=11,
-                                    interactive=False,
-                                )
-
-                with gr.TabItem("Teknik Detaylar", id="teknik"):
-                    gr.Markdown(
-                        "**Pipeline İç Durumu** — Bu sekme VLM → LLM hattının ara çıktılarını "
-                        "(ham görsel tanımı, çeviri sözlüğü, gizli analiz) gösterir. "
-                        "Hata ayıklama ve denetim amaçlıdır.",
-                        elem_classes="teknik-not"
-                    )
-                    output_teknik = gr.Code(
-                        label="Pipeline Teknik Raporu",
-                        language=None,
-                        lines=24,
-                        interactive=False,
-                    )
-
-            gr.HTML(
-                "<div class='alt-bilgi'>"
-                "<b>Endüstriyel Görsel Denetim API</b> · KZ Mekatronik AR-GE · "
-                "Deterministik doğrulama katmanlı VLM/LLM pipeline'ı"
-                "</div>"
-            )
-
-        def baglanti_yenile():
-            basarili, mesaj = sunucu_baglanti_testi()
-            return durum_rozeti_html(basarili, mesaj)
-
-        baglanti_yenile_btn.click(
-            fn=baglanti_yenile,
-            outputs=durum_gostergesi
-        )
-
-        submit_btn.click(
-            fn=process_electronics_component,
-            inputs=[input_image, input_question],
-            outputs=[output_answer, output_teknik]
-        )
-
-    return arayuz
 
 if __name__ == "__main__":
     logger.info("=" * 60)
@@ -802,24 +477,4 @@ if __name__ == "__main__":
     logger.info("  VLM: %s | LLM: %s", VLM_MODEL, LLM_MODEL)
     logger.info("=" * 60)
 
-    arayuz = arayuz_olustur()
-    arayuz.launch(
-        server_name="127.0.0.1",
-        server_port=7860,
-        inbrowser=True,
-        css=OZEL_CSS,
-        theme=gr.themes.Base(
-            primary_hue=gr.themes.colors.blue,
-            secondary_hue=gr.themes.colors.slate,
-            neutral_hue=gr.themes.colors.slate,
-            font=gr.themes.GoogleFont("Inter"),
-        ),
-        js="""
-        () => {
-            // Kullanicinin tarayici/sistem temasi acik modda olsa bile
-            // arayuz her zaman karanlik modda acilsin diye Gradio'nun
-            // kendi 'dark' sinifini zorla ekliyoruz.
-            document.documentElement.classList.add('dark');
-        }
-        """,
-    )
+    uvicorn.run(app, host="127.0.0.1", port=8000, log_level="info")
