@@ -1,0 +1,4 @@
+gradio
+ollama
+pillow
+python-dotenv
