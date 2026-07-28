@@ -51,7 +51,6 @@ VLM_MODEL = 'qwen2.5vl:7b'
 LLM_MODEL = 'llama3.1:latest'
 
 MAKS_RETRY = 2
-ISTEK_TIMEOUT = 120
 
 
 

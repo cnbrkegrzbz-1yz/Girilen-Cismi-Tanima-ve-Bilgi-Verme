@@ -9,9 +9,9 @@
 
 ## Mimari
 
-- **Backend** (`backend/main.py`) — FastAPI. `POST /analiz` (görsel + soru alır, VLM→LLM pipeline'ını çalıştırır, yanıtı JSON olarak döner), `GET /health` (Ollama bağlantı durumu), ve statik frontend dosyalarını aynı sunucudan servis eder (tek komutla çalışır, CORS derdi yok).
+- **Backend** (`backend/app.py`) — FastAPI. `POST /analiz` (görsel + soru alır, VLM→LLM pipeline'ını çalıştırır, yanıtı JSON olarak döner), `GET /health` (Ollama bağlantı durumu), ve statik frontend dosyalarını aynı sunucudan servis eder (tek komutla çalışır, CORS derdi yok).
 - **Frontend** (`frontend/`) — framework'süz, sade HTML/CSS/JS. Koyu glassmorphism tasarım (blur, glow, gradyan buton), sürükle-bırak görsel yükleme, canlı bağlantı durumu göstergesi, açılır-kapanır "Teknik Detaylar" paneli.
-- Pipeline mantığı (prompt'lar, JSON doğrulama, retry/halüsinasyon koruması) `backend/main.py` içinde — dil karışması ve halüsinasyon problemlerini 3 aşamalı JSON pipeline mimarisi ve deterministik çıktı şablonlarıyla çözer.
+- Pipeline mantığı (prompt'lar, JSON doğrulama, retry/halüsinasyon koruması) `backend/app.py` içinde — dil karışması ve halüsinasyon problemlerini 3 aşamalı JSON pipeline mimarisi ve deterministik çıktı şablonlarıyla çözer.
 
 ## Sistem Gereksinimleri
 
@@ -34,7 +34,7 @@ Ardından:
 
 ```bash
 pip install -r requirements.txt
-python backend/main.py
+python backend/app.py
 ```
 
 Tarayıcıda **http://127.0.0.1:8000/** adresini açın.
