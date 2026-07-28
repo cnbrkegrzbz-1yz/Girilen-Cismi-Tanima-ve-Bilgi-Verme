@@ -19,6 +19,14 @@
   box-sizing: border-box;
 }
 
+/* [hidden] öznitelikli elemanlar, üzerlerinde başka bir display kuralı
+   (ör. .durum-mesaji { display: flex }) olsa bile her zaman gizli
+   kalmalı — yoksa JS'in .hidden = true ataması görsel olarak etkisiz
+   kalır ve birden fazla durum aynı anda görünür. */
+[hidden] {
+  display: none !important;
+}
+
 html, body {
   margin: 0;
   padding: 0;
