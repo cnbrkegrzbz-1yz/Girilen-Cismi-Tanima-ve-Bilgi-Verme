@@ -8,7 +8,7 @@
 <title>Endüstriyel Görsel Denetim · Denetim Konsolu</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -16,8 +16,7 @@
 <!-- ---------- Dekoratif arka plan katmanı ---------- -->
 <div class="app-zemin" aria-hidden="true">
   <div class="zemin-izgara"></div>
-  <div class="zemin-hale zemin-hale--bir"></div>
-  <div class="zemin-hale zemin-hale--iki"></div>
+  <div class="zemin-hale"></div>
   <div class="zemin-vinyet"></div>
 </div>
 
@@ -54,47 +53,73 @@
 
 <div class="sayfa">
 
-  <!-- ---------- Tanıtım / pipeline şeridi ---------- -->
+  <!-- ---------- Giriş ---------- -->
   <section class="giris">
-    <span class="rozet">
-      <span class="rozet-nokta" aria-hidden="true"></span>
-      VLM + LLM · Deterministik Analiz Hattı
-    </span>
-    <h1 class="giris-baslik">Görselden <span class="vurgu">temellendirilmiş</span> mühendislik yorumuna.</h1>
-    <p class="giris-alt">
-      Komponent görselini yükleyin ve teknik sorunuzu yazın. Sistem görseli önce nesnel olarak çözümler,
-      ardından yalnızca bu ham veriye dayanarak — uydurmadan — mühendislik yanıtını üretir.
+
+    <div class="kunye beliren" style="--gecikme: 0ms">
+      <span class="kunye-ad">Denetim Hattı</span>
+      <span class="kunye-ayrac" aria-hidden="true"></span>
+      <span class="kunye-veri">qwen2.5vl:7b <i aria-hidden="true">→</i> llama3.1</span>
+      <span class="kunye-ayrac" aria-hidden="true"></span>
+      <span class="kunye-veri">temperature 0</span>
+    </div>
+
+    <h1 class="giris-baslik beliren" style="--gecikme: 60ms">
+      Yalnızca <span class="vurgu">gördüğünü</span> söyler.
+    </h1>
+
+    <p class="giris-alt beliren" style="--gecikme: 120ms">
+      Komponent görselini yükleyin ve teknik komutunuzu yazın. Sistem görseli önce nesnel olarak çözümler,
+      mühendislik yorumunu yalnızca bu ham veriden üretir ve doğrulamadan geçmeyen çıktıyı reddeder.
     </p>
 
-    <ol class="hat">
-      <li class="hat-adim">
-        <span class="hat-no">01</span>
-        <span class="hat-ad">Normalizasyon</span>
-        <span class="hat-not">Görsel PNG'ye çevrilir</span>
-      </li>
-      <li class="hat-adim">
-        <span class="hat-no">02</span>
-        <span class="hat-ad">VLM Çözümleme</span>
-        <span class="hat-not">Nesnel fiziksel tanım</span>
-      </li>
-      <li class="hat-adim">
-        <span class="hat-no">03</span>
-        <span class="hat-ad">LLM Yorumu</span>
-        <span class="hat-not">Mühendislik değerlendirmesi</span>
-      </li>
-      <li class="hat-adim">
-        <span class="hat-no">04</span>
-        <span class="hat-ad">Çıktı Doğrulama</span>
-        <span class="hat-not">Eksik/yarım çıktı reddi</span>
-      </li>
-    </ol>
+    <!-- ===== İmza öğesi: canlı denetim hattı ===== -->
+    <div class="hat-kabuk beliren" style="--gecikme: 180ms">
+
+      <div class="hat-ust">
+        <span class="hat-etiket">Hat Durumu</span>
+        <span class="hat-okuma" id="hat-durum-metni" aria-live="polite">Hazır — analiz bekleniyor</span>
+      </div>
+
+      <div class="hat-ray" id="hat-ray">
+        <div class="hat-tarama" aria-hidden="true"></div>
+
+        <ol class="hat" id="hat">
+          <li class="hat-adim" data-asama="0">
+            <span class="hat-isik" aria-hidden="true"></span>
+            <span class="hat-no">01</span>
+            <span class="hat-ad">Normalizasyon</span>
+            <span class="hat-not">Görsel PNG'ye çevrilir</span>
+          </li>
+          <li class="hat-adim" data-asama="1">
+            <span class="hat-isik" aria-hidden="true"></span>
+            <span class="hat-no">02</span>
+            <span class="hat-ad">VLM Çözümleme</span>
+            <span class="hat-not">Nesnel fiziksel tanım</span>
+          </li>
+          <li class="hat-adim" data-asama="2">
+            <span class="hat-isik" aria-hidden="true"></span>
+            <span class="hat-no">03</span>
+            <span class="hat-ad">LLM Yorumu</span>
+            <span class="hat-not">Mühendislik değerlendirmesi</span>
+          </li>
+          <li class="hat-adim hat-adim--dogrulama" data-asama="3">
+            <span class="hat-isik" aria-hidden="true"></span>
+            <span class="hat-no">04</span>
+            <span class="hat-ad">Çıktı Doğrulama</span>
+            <span class="hat-not">Eksik/yarım çıktı reddi</span>
+          </li>
+        </ol>
+      </div>
+
+    </div>
   </section>
 
   <!-- ---------- Çalışma alanı ---------- -->
   <main class="ana-panel">
 
     <!-- Girdi paneli -->
-    <form id="analiz-form" class="panel-kart form-kart">
+    <form id="analiz-form" class="panel-kart form-kart beliren" style="--gecikme: 240ms">
       <div class="kart-basligi">
         <span class="kart-no">01</span>
         <div class="kart-baslik-metin">
@@ -106,6 +131,7 @@
       <div class="kart-govde">
         <label id="yukleme-alani" for="gorsel-input" class="yukleme-alani">
           <input type="file" id="gorsel-input" name="gorsel" accept="image/*" required hidden>
+          <span class="yukleme-koseler" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
           <div id="yukleme-bos" class="yukleme-bos">
             <span class="yukleme-ikon" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
@@ -144,15 +170,17 @@
 
       <div class="kart-alt">
         <button type="submit" id="gonder-btn" class="cta-btn">
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.2" y2="16.2"/></svg>
-          Analizi Başlat
+          <span class="cta-ic">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.2" y2="16.2"/></svg>
+            Analizi Başlat
+          </span>
         </button>
         <p class="kisayol-not"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> ile de başlatabilirsiniz</p>
       </div>
     </form>
 
     <!-- Çıktı paneli -->
-    <section class="panel-kart sonuc-kart" aria-live="polite">
+    <section class="panel-kart sonuc-kart beliren" style="--gecikme: 300ms" aria-live="polite">
       <div class="kart-basligi">
         <span class="kart-no">02</span>
         <div class="kart-baslik-metin">
@@ -194,12 +222,31 @@
         <div id="sonuc-cevap" class="cevap-metni" hidden></div>
 
       </div>
+
+      <!-- Denetim güvenceleri — backend'in gerçekten uyguladığı kısıtlar -->
+      <div class="kart-alt kart-alt--guvence">
+        <span class="guvence-etiket">Denetim Güvenceleri</span>
+        <ul class="guvence-grup">
+          <li class="guvence">
+            <b>PNG normalizasyonu</b>
+            <span>Her görsel VLM'e gitmeden PNG'ye çevrilir; format kaynaklı halüsinasyon önlenir.</span>
+          </li>
+          <li class="guvence">
+            <b>temperature 0</b>
+            <span>İlk geçiş tamamen deterministiktir; aynı girdi aynı çıktıyı verir.</span>
+          </li>
+          <li class="guvence">
+            <b>Çıktı doğrulama</b>
+            <span>Boş ya da cümle ortasında kesilen yanıt reddedilir, en fazla 2 denemede yeniden üretilir.</span>
+          </li>
+        </ul>
+      </div>
     </section>
 
   </main>
 
   <!-- ---------- Teknik detaylar ---------- -->
-  <details class="teknik-detaylar">
+  <details class="teknik-detaylar beliren" style="--gecikme: 360ms">
     <summary>
       <span class="ok" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>
@@ -216,7 +263,13 @@
           <span id="teknik-kopyala-metin">Kopyala</span>
         </button>
       </div>
-      <pre class="teknik-konsol"><code id="teknik-detay-metni">Henüz bir analiz çalıştırılmadı.</code></pre>
+      <div class="konsol-kabuk">
+        <div class="konsol-ust" aria-hidden="true">
+          <span class="konsol-nokta"></span>
+          <span class="konsol-yol">pipeline · trace</span>
+        </div>
+        <pre class="teknik-konsol"><code id="teknik-detay-metni">Henüz bir analiz çalıştırılmadı.</code></pre>
+      </div>
     </div>
   </details>
 

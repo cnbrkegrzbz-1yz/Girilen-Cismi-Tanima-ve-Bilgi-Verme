@@ -2,3 +2,6 @@ __pycache__/
 *.pyc
 *.log
 .env
+
+# Gorsel inceleme ekran goruntuleri (yerel)
+_review/

@@ -44,6 +44,93 @@ const teknikDetayMetni = document.getElementById("teknik-detay-metni");
 const teknikKopyala = document.getElementById("teknik-kopyala");
 const teknikKopyalaMetin = document.getElementById("teknik-kopyala-metin");
 
+/* ---------- Denetim hattı (canlı telemetri rayı) ---------- */
+const hatKabuk = document.querySelector(".hat-kabuk");
+const hatAdimlari = Array.from(document.querySelectorAll(".hat-adim"));
+const hatDurumMetni = document.getElementById("hat-durum-metni");
+
+/* =====================================================================
+   Denetim hattı
+   ---------------------------------------------------------------------
+   Backend tek bir yanıt döner; ara aşamaları canlı olarak bildirmez.
+   Bu yüzden 01→02→03 geçişleri GEÇEN SÜREYE DAYALI BİR TAHMİNDİR ve
+   arayüzde açıkça "tahmini" olarak etiketlenir. Kesin olarak bilinen iki
+   şey uydurulmaz: geçen süre (gerçek ölçüm) ve son aşamanın tamamlanması
+   (yalnızca yanıt gerçekten geldiğinde işaretlenir).
+
+   Halüsinasyona karşı sertleştirilmiş bir üründe arayüzün de
+   uydurmaması gerekir.
+   ===================================================================== */
+const HAT_TAKVIMI = [1500, 14000];   /* 01→02 ve 02→03 için tahmini geçiş anları */
+let hatZamanlayicilari = [];
+let hatAktifAsama = 0;
+
+function hatZamanlayicilariniTemizle() {
+  hatZamanlayicilari.forEach(clearTimeout);
+  hatZamanlayicilari = [];
+}
+
+function hatAsamaAdi(sira) {
+  const adim = hatAdimlari[sira];
+  if (!adim) return "";
+  const ad = adim.querySelector(".hat-ad");
+  return ad ? ad.textContent.trim() : "";
+}
+
+function hatAsamayaGec(sira) {
+  hatAktifAsama = sira;
+  hatAdimlari.forEach((adim, k) => {
+    adim.classList.remove("hatali");
+    adim.classList.toggle("tamam", k < sira);
+    adim.classList.toggle("aktif", k === sira);
+  });
+  const no = String(sira + 1).padStart(2, "0");
+  hatDurumMetni.textContent = no + " · " + hatAsamaAdi(sira) + " — tahmini aşama";
+}
+
+function hattiCalistir() {
+  if (!hatKabuk) return;
+  hatZamanlayicilariniTemizle();
+  hatKabuk.classList.remove("bitti", "hatali");
+  hatKabuk.classList.add("calisiyor");
+  hatAsamayaGec(0);
+  HAT_TAKVIMI.forEach((ms, k) => {
+    hatZamanlayicilari.push(setTimeout(() => hatAsamayaGec(k + 1), ms));
+  });
+}
+
+function hattiTamamla(sureMetni) {
+  if (!hatKabuk) return;
+  hatZamanlayicilariniTemizle();
+  hatKabuk.classList.remove("calisiyor", "hatali");
+
+  /* Çıktı doğrulaması yanıtla birlikte gerçekten çalıştığı için 04 önce
+     kehribar yanar, hemen ardından hattın tamamı yeşile kilitlenir. */
+  hatAsamayaGec(hatAdimlari.length - 1);
+
+  hatZamanlayicilari.push(setTimeout(() => {
+    hatKabuk.classList.add("bitti");
+    hatAdimlari.forEach((adim) => {
+      adim.classList.remove("aktif", "hatali");
+      adim.classList.add("tamam");
+    });
+    hatDurumMetni.textContent = "Tamamlandı · doğrulamadan geçti · " + sureMetni;
+  }, 420));
+}
+
+function hattiDurdur(mesaj) {
+  if (!hatKabuk) return;
+  hatZamanlayicilariniTemizle();
+  hatKabuk.classList.remove("calisiyor", "bitti");
+  hatKabuk.classList.add("hatali");
+  hatAdimlari.forEach((adim, k) => {
+    adim.classList.remove("aktif");
+    adim.classList.toggle("tamam", k < hatAktifAsama);
+    adim.classList.toggle("hatali", k === hatAktifAsama);
+  });
+  hatDurumMetni.textContent = mesaj || "Durduruldu — hat tamamlanmadı";
+}
+
 /* =====================================================================
    Bağlantı durumu
    ===================================================================== */
@@ -266,6 +353,7 @@ form.addEventListener("submit", async (e) => {
 
   gonderBtn.disabled = true;
   sonucDurumunuAyarla("yukleniyor");
+  hattiCalistir();
   const baslangic = sayaciBaslat();
 
   const formData = new FormData(form);
@@ -276,16 +364,20 @@ form.addEventListener("submit", async (e) => {
 
     if (!res.ok) {
       sonucDurumunuAyarla("hata", hataMetnineCevir(veri.detail));
+      hattiDurdur("Durduruldu — sunucu hatası");
       return;
     }
 
     sonucDurumunuAyarla("cevap", veri.cevap);
     teknikDetayMetni.textContent = veri.teknik_detay || "(teknik detay yok)";
 
-    cevapSure.textContent = sureBicimle(Math.round((Date.now() - baslangic) / 1000)) + " sürdü";
+    const gecenSureMetni = sureBicimle(Math.round((Date.now() - baslangic) / 1000));
+    cevapSure.textContent = gecenSureMetni + " sürdü";
     cevapSure.hidden = false;
+    hattiTamamla(gecenSureMetni);
   } catch (e) {
     sonucDurumunuAyarla("hata", "Sunucuya ulaşılamadı. Backend'in çalıştığından emin olun.");
+    hattiDurdur("Durduruldu — sunucuya ulaşılamadı");
   } finally {
     sayaciDurdur();
     gonderBtn.disabled = false;
